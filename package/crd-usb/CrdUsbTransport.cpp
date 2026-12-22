@@ -86,6 +86,11 @@ bool crdUsbStart(const char **reason)
 {
     if (storageReady) return true;
     uint64_t base = 0, port = 0, sectors = 0;
+    if (!PE_parse_boot_argn("crd-usb-root-lba", &firstSector, sizeof(firstSector))) {
+        printf("Crd diagnostic stop: reached XNU storage, USB root not bound. No xHCI access.\n");
+        *reason = "CRD diagnostic stop: USB root not bound";
+        return false;
+    }
     if (!PE_parse_boot_argn("crd-xhci", &base, sizeof(base)) ||
         !PE_parse_boot_argn("crd-port", &port, sizeof(port)) || !crd_usb_sid(base, port)) {
         printf("Crd USB: no supported direct UEFI boot route, xHCI untouched\n");
@@ -97,8 +102,7 @@ bool crdUsbStart(const char **reason)
         *reason = "Crd USB CNTFRQ_EL0 unavailable";
         return false;
     }
-    if (!PE_parse_boot_argn("crd-usb-root-lba", &firstSector, sizeof(firstSector)) ||
-        !PE_parse_boot_argn("crd-usb-root-sectors", &sectors, sizeof(sectors)) ||
+    if (!PE_parse_boot_argn("crd-usb-root-sectors", &sectors, sizeof(sectors)) ||
         !crd_usb_extent(firstSector, sectors, UINT32_MAX)) {
         *reason = "Crd USB root extent missing or unaligned";
         return false;

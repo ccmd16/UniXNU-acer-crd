@@ -18,7 +18,7 @@ clang -std=c11 -O2 -Wall -Wextra -Werror -Ipackage/crd-usb tests/crd-usb.c packa
 /tmp/test-crd-usb
 ```
 
-公开 CI 上传经接收方证书加密的 ESP 包、校验清单和构建报告。收包私钥仅保留在接收方本机。其他构建者应在自己的分支替换 .github/recipient.crt。不得提交私钥、原始采集、系统镜像或实机日志。包内不含整盘镜像。写盘和设备绑定另行授权。
+公开 CI 提供普通 ZIP、SHA-256 和构建报告。包内不含整盘镜像。机主可直接使用 FAT32 外置盘做 GOP 诊断。完整 USB 根盘模式需按实际介质绑定。写盘和设备绑定另行授权。
 
 ## 源码依据
 

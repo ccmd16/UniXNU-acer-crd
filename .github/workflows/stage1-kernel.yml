@@ -165,13 +165,8 @@ jobs:
             --trust-cache "$RUNNER_TEMP/crd.trustcache" \
             --output-dir stage1-out
           mkdir -p stage1-out/logs stage1-out/delivery
-          cd stage1-out
-          shasum -a 256 acer-crd-usb-root-esp.zip > delivery/SHA256SUMS
-          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -stream -aes-256-cbc \
-            -in acer-crd-usb-root-esp.zip -out delivery/acer-crd-usb-root-esp.zip.cms -outform DER \
-            ../UniXNU-acer-crd/.github/recipient.crt
-          cp manifest.json delivery/
-          cd ..
+          cp stage1-out/acer-crd-usb-root-esp.zip stage1-out/delivery/
+          (cd stage1-out/delivery && shasum -a 256 acer-crd-usb-root-esp.zip > SHA256SUMS)
           find "$UNIXNU_OUT_DIR/logs" -maxdepth 2 -name '*.log' -exec cp {} stage1-out/logs/ \; || true
 
       - name: Record the macOS prelink result
@@ -192,7 +187,7 @@ jobs:
           mkdir -p stage1-out/logs
           find UniXNU/out -path '*/logs/*.log' -exec cp {} stage1-out/logs/ \; || true
 
-      - name: Upload recipient-encrypted USB root ESP
+      - name: Upload ordinary USB root ESP ZIP and SHA-256
         uses: actions/upload-artifact@v4
         with:
           name: acer-crd-usb-root-esp

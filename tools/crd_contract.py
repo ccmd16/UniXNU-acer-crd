@@ -7,7 +7,7 @@ HERE = Path(__file__).resolve().parent
 LOG_BLOCKS = 1027
 BLOCK = 4096
 MAX_ARGS = 1023
-# DarwinBoot appends the measured timer frequency and authenticated route.
+# DarwinBoot appends the measured timer frequency and matched route.
 ROUTE_SPACE = 80
 
 

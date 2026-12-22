@@ -125,7 +125,9 @@ def main():
     for helper in helpers:
         shutil.copy2(device_root / "tools" / helper, out_dir / helper)
     shutil.copy2(device_root / "docs/owner.md", out_dir / "START-HERE.md")
-    files = sorted(p for p in [out_dir / "START-HERE.md", *(out_dir / h for h in helpers),
+    profile = unixnu_root / "profiles/os/macos-27.3-26C5035r/profile.toml"
+    shutil.copy2(profile, out_dir / "profile.toml")
+    files = sorted(p for p in [out_dir / "START-HERE.md", out_dir / "profile.toml", *(out_dir / h for h in helpers),
                                *esp_dir.rglob("*")] if p.is_file())
     hashes = {}
     for path in files:
