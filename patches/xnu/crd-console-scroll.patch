@@ -1,0 +1,63 @@
+diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -860,4 +860,31 @@
+ }
+
++/* Rotate the verbose boot console by row. Do not repaint a whole panel
++ * with preemption disabled when one service is flooding the console.
++ * Leave a blank row after the cursor. Serial and USB keep the full stream. */
++static void
++crd_console_advance(void)
++{
++	static boolean_t wrapped;
++	if (gc_scrreg_top == 0 && gc_scrreg_bottom == gc_buffer_rows &&
++	    gc_buffer_rows >= 48 && gc_buffer_columns == vinfo.v_columns) {
++		if (gc_y >= gc_scrreg_bottom - 1) {
++			gc_y = 0;
++			wrapped = TRUE;
++			gc_clear_line(0, 0, 2);
++		} else {
++			gc_y++;
++		}
++		if (wrapped && gc_y + 1 < gc_scrreg_bottom) {
++			gc_clear_line(0, gc_y + 1, 2);
++		}
++	} else if (gc_y >= gc_scrreg_bottom - 1) {
++		gc_scroll_up(1, gc_scrreg_top, gc_scrreg_bottom);
++		gc_y = gc_scrreg_bottom - 1;
++	} else {
++		gc_y++;
++	}
++}
++
+ static void
+ gc_putc_normal(unsigned char ch)
+@@ -887,12 +914,7 @@
+ 	case 0x0b:
+ 	case 0x0c:
+ 	case '\n':              /* Line feed		 */
+-		if (gc_y >= gc_scrreg_bottom - 1) {
+-			gc_scroll_up(1, gc_scrreg_top, gc_scrreg_bottom);
+-			gc_y = gc_scrreg_bottom - 1;
+-		} else {
+-			gc_y++;
+-		}
++		crd_console_advance();
+ 		break;
+ 	case '\r':              /* Carriage return	 */
+ 		gc_x = 0;
+@@ -916,12 +938,7 @@
+ 		if (ch >= ' ') {
+ 			if (gc_hanging_cursor) {
+ 				gc_x = 0;
+-				if (gc_y >= gc_scrreg_bottom - 1) {
+-					gc_scroll_up(1, gc_scrreg_top, gc_scrreg_bottom);
+-					gc_y = gc_scrreg_bottom - 1;
+-				} else {
+-					gc_y++;
+-				}
++				crd_console_advance();
+ 				gc_hanging_cursor = 0;
+ 			}
+ 			gc_paint_char(gc_x, gc_y, (ch >= 0x60 && ch <= 0x7f) ? ch + gc_charset[gc_charset_select]

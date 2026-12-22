@@ -1,0 +1,189 @@
+schema_version = 1
+
+[device]
+name = "acer-crd"
+soc = "X1E-78-100"
+os_profile = "macos-27.3-26C5035r"
+summary = "Native EL1, 4 KiB XNU and firmware GOP on the 16 GiB Qualcomm CRD."
+
+[[area]]
+id = "configuration"
+status = "implemented"
+components = ["ArmDTPlatform", "XnuPrelink"]
+paths = ["board.toml"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["Format 2, 26C5035r and Hamoa source patches."]
+procedure = ["Resolve the defconfig and compare the final component list."]
+findings = ["Format 2, 26C5035r and Hamoa source patches."]
+completion = ["Reproducible macOS kernel prelink without missing or stubbed symbols."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Resolve the defconfig and compare the final component list."]
+evidence = [{kind = "source", reference = "board.toml", result = "Format 2, 26C5035r and Hamoa source patches."}]
+
+[[area]]
+id = "firmware"
+status = "implemented"
+components = ["DarwinBoot"]
+paths = ["tools/patch-darwinboot-el2.py"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["Stock ARM64 UEFI and marked USB ESP. Keep boot variables unchanged."]
+procedure = ["Inspect crd-boot.log and the EL1 marker sequence."]
+findings = ["Stock ARM64 UEFI and marked USB ESP. Keep boot variables unchanged."]
+completion = ["Observe the first native arm_init checkpoint."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Inspect crd-boot.log and the EL1 marker sequence."]
+evidence = [{kind = "source", reference = "tools/patch-darwinboot-el2.py", result = "Stock ARM64 UEFI and marked USB ESP. Keep boot variables unchanged."}]
+
+[[area]]
+id = "cpu"
+status = "implemented"
+components = ["ArmCpu"]
+paths = ["patches/armcpu/hamoa-12-cpu.patch"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["MADT reports three clusters of four Oryon cores. PSCI via SMC."]
+procedure = ["Compare MPIDRs, timer masks and IPI counters."]
+findings = ["MADT reports three clusters of four Oryon cores. PSCI via SMC."]
+completion = ["12 online CPUs and advancing timer interrupts."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Compare MPIDRs, timer masks and IPI counters."]
+evidence = [{kind = "source", reference = "patches/armcpu/hamoa-12-cpu.patch", result = "MADT reports three clusters of four Oryon cores. PSCI via SMC."}]
+
+[[area]]
+id = "memory"
+status = "implemented"
+components = []
+paths = ["dts/acer_crd.dts"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["SMBIOS 19 describes 16 GiB. Bootstrap requests 6 GiB with exclusion slots."]
+procedure = ["Compare EFI descriptors with the ADT and XNU memory report."]
+findings = ["SMBIOS 19 describes 16 GiB. Bootstrap requests 6 GiB with exclusion slots."]
+completion = ["XNU honors EFI holes and input ranges."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Compare EFI descriptors with the ADT and XNU memory report."]
+evidence = [{kind = "source", reference = "dts/acer_crd.dts", result = "SMBIOS 19 describes 16 GiB. Bootstrap requests 6 GiB with exclusion slots."}]
+
+[[area]]
+id = "storage"
+status = "implemented"
+components = ["VirtioMmioBlock", "VerifiedRoot", "ShengUfs", "RamBlock"]
+paths = ["scripts/build-crd-usb-storage.py"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["Adapt the verified root publisher for USB BOT. Data and ISC use RAM overlays."]
+procedure = ["Match the firmware path and inspect volume UUID, window and mount messages."]
+findings = ["Adapt the verified root publisher for USB BOT. Data and ISC use RAM overlays."]
+completion = ["All three read-only APFS windows pass verification."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Match the firmware path and inspect volume UUID, window and mount messages."]
+evidence = [{kind = "source", reference = "scripts/build-crd-usb-storage.py", result = "Adapt the verified root publisher for USB BOT. Data and ISC use RAM overlays."}]
+
+[[area]]
+id = "display"
+status = "implemented"
+components = []
+paths = ["tools/crd-uefi/CrdBoot.h"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["Keep the firmware GOP mode on the BOE0A92 panel."]
+procedure = ["Compare live stride, masks and aperture with the EFI console."]
+findings = ["Keep the firmware GOP mode on the BOE0A92 panel."]
+completion = ["Visible GOP text and XNU console without a mode switch."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Compare live stride, masks and aperture with the EFI console."]
+evidence = [{kind = "source", reference = "tools/crd-uefi/CrdBoot.h", result = "Keep the firmware GOP mode on the BOE0A92 panel."}]
+
+[[area]]
+id = "input"
+status = "planned"
+evidence = []
+components = []
+paths = ["hardware/crd.json"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["QTEC0001 and QTEC0002 at 0x3a and 0x2c. No TLMM programming."]
+procedure = ["Compare HID resources with DSDT before driver integration."]
+findings = ["QTEC0001 and QTEC0002 at 0x3a and 0x2c. No TLMM programming."]
+completion = ["Confirm a key event and pointer motion in a later stage."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Compare HID resources with DSDT before driver integration."]
+
+[[area]]
+id = "gpu"
+status = "implemented"
+components = []
+paths = ["configs/acer_crd_macos_defconfig"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["Adreno X1-85 and native display disabled."]
+procedure = ["Check resolved config and exported ADT nodes."]
+findings = ["Adreno X1-85 and native display disabled."]
+completion = ["No GPU or DPU takeover in stage one."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Check resolved config and exported ADT nodes."]
+evidence = [{kind = "source", reference = "configs/acer_crd_macos_defconfig", result = "Adreno X1-85 and native display disabled."}]
+
+[[area]]
+id = "network"
+status = "planned"
+evidence = []
+components = []
+paths = ["hardware/crd.json"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["WCN7850 deferred. No WLAN initialization."]
+procedure = ["Review bus topology after a stable root mount."]
+findings = ["WCN7850 deferred. No WLAN initialization."]
+completion = ["Verify Wi-Fi and Bluetooth independently later."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Review bus topology after a stable root mount."]
+
+[[area]]
+id = "audio"
+status = "planned"
+evidence = []
+components = []
+paths = ["hardware/crd.json"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["QCOM0C29 deferred. No codec access."]
+procedure = ["Map the ACPI links before probing audio."]
+findings = ["QCOM0C29 deferred. No codec access."]
+completion = ["Demonstrate playback on a future build."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Map the ACPI links before probing audio."]
+
+[[area]]
+id = "power"
+status = "planned"
+evidence = []
+components = []
+paths = ["hardware/crd.json"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["QCOM0C2A deferred. No battery driver or brightness tuning."]
+procedure = ["Identify firmware power services before enabling controls."]
+findings = ["QCOM0C2A deferred. No battery driver or brightness tuning."]
+completion = ["Read a verified sample on a later build."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Identify firmware power services before enabling controls."]
+
+[[area]]
+id = "packaging"
+status = "implemented"
+components = []
+paths = ["tools/pack-stage1-esp.py"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["ESP contents and hashes are bound to the build. Root windows remain local."]
+procedure = ["Verify the decrypted archive and its manifest on the owner host."]
+findings = ["ESP contents and hashes are bound to the build. Root windows remain local."]
+completion = ["Every file verifies before media preparation."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Verify the decrypted archive and its manifest on the owner host."]
+evidence = [{kind = "source", reference = "tools/pack-stage1-esp.py", result = "ESP contents and hashes are bound to the build. Root windows remain local."}]
+
+[[area]]
+id = "diagnostics"
+status = "implemented"
+components = []
+paths = ["package/crd-usb/CrdBootLog.cpp"]
+inputs = ["CRD firmware inventory and pinned UniXNU 6f346bb4."]
+configuration = ["ESP diagnostics plus two CRC-checked XNU log slots."]
+procedure = ["Check sequence, CRC, panic flag and last startup milestone."]
+findings = ["ESP diagnostics plus two CRC-checked XNU log slots."]
+completion = ["A fresh committed snapshot survives a restart."]
+limits = ["Hardware: NOT RUN."]
+next_action = ["Check sequence, CRC, panic flag and last startup milestone."]
+evidence = [{kind = "source", reference = "package/crd-usb/CrdBootLog.cpp", result = "ESP diagnostics plus two CRC-checked XNU log slots."}]

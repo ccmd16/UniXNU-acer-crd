@@ -1,0 +1,51 @@
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -2006,6 +2006,13 @@
+ 		prefix_str = prefix_str_buf;
+ 	}
+
++	if (p == initproc) {
++		extern void crd_bootlog_critical(void);
++		printf("Crd PID1 critical: main=%d signal=%d exit=%d before core and sync\n",
++		    initproc_spawned, WTERMSIG(rv), WEXITSTATUS(rv));
++		crd_bootlog_critical();
++	}
++
+ 	proc_crash_coredump(p);
+
+ 	sync(p, (void *)NULL, (int *)NULL);
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2079,6 +2079,16 @@
+ 	}
+ #endif /* __has_feature(ptrauth_calls) */
+
++	/* Only unresolved EL0 aborts reach this point. Preserve normal triage. */
++	extern int proc_selfpid(void);
++	if (proc_selfpid() == 1) {
++		uint64_t tcr;
++		__asm__ volatile ("mrs %0, tcr_el1" : "=r"(tcr));
++		printf("Crd PID1 abort: pc=0x%llx lr=0x%llx sp=0x%llx far=0x%llx esr=0x%llx code=0x%llx T0SZ=%u\n",
++		    (unsigned long long)get_saved_state_pc(state), (unsigned long long)get_saved_state_lr(state),
++		    (unsigned long long)get_saved_state_sp(state), (unsigned long long)fault_addr,
++		    (unsigned long long)esr, (unsigned long long)codes[0], (unsigned)(tcr & 63));
++	}
+ 	boot_progress_user_abort(state, esr, fault_addr);
+ 	const self_restrict_mode_t self_restrict_mode = user_fault_in_self_restrict_mode(thread);
+ 	if ((self_restrict_mode != SELF_RESTRICT_NONE) &&
+diff --git a/osfmk/arm/rtclock.c b/osfmk/arm/rtclock.c
+--- a/osfmk/arm/rtclock.c
++++ b/osfmk/arm/rtclock.c
+@@ -365,6 +365,10 @@
+ 		    user_mode ? pc : VM_KERNEL_UNSLIDE(pc), user_mode);
+ 	}
+
++	/* No I/O, allocation, scheduling or console calls from the timer. */
++	extern void crd_clock_sample(void);
++	crd_clock_sample();
++
+ 	/* call the generic etimer */
+ 	timer_intr(user_mode, pc);
+ }

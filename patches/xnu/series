@@ -1,0 +1,12 @@
+# Board patch paths, one per line in application order.
+crd-arm-init-markers.patch
+macos-4k-stack-alignment.patch
+crd-usb-storage-runtime.patch
+crd-early-boot-log.patch
+crd-boot-diagnostics.patch
+defer-early-media-publication.patch
+crd-macos-4k-va.patch
+crd-launch-progress.patch
+crd-user-l0.patch
+crd-macos-startup.patch
+crd-console-scroll.patch

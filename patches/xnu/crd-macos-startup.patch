@@ -1,0 +1,162 @@
+diff --git a/bsd/kern/lockdown_mode.c b/bsd/kern/lockdown_mode.c
+--- a/bsd/kern/lockdown_mode.c
++++ b/bsd/kern/lockdown_mode.c
+@@ -39,6 +39,9 @@
+
+ SYSCTL_DECL(_security_mac);
+ SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state, CTLFLAG_RD | CTLFLAG_LOCKED, &lockdown_mode_state, 0, "Lockdown Mode state");
++/* Darwin 26 callers use the public spelling. Both read the same state. */
++SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state_public, CTLFLAG_RD | CTLFLAG_LOCKED,
++    &lockdown_mode_state, 0, "Lockdown Mode state (public)");
+
+ __startup_func
+ void
+diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+--- a/bsd/kern/kern_sig.c
++++ b/bsd/kern/kern_sig.c
+@@ -2122,6 +2122,11 @@
+ 		return;
+ 	}
+
++	if (sig_proc == initproc && signum == SIGABRT) {
++		printf("Crd PID1 SIGABRT: sender=%d flavor=0x%x namespace=%u\n",
++		    (int)proc_selfpid(), (unsigned)flavor,
++		    signal_reason ? (unsigned)signal_reason->osr_namespace : 0u);
++	}
+ 	if ((flavor & (PSIG_VFORK | PSIG_THREAD)) == 0) {
+ 		proc_knote(sig_proc, NOTE_SIGNAL | signum);
+ 	}
+diff --git a/bsd/dev/random/randomdev.c b/bsd/dev/random/randomdev.c
+--- a/bsd/dev/random/randomdev.c
++++ b/bsd/dev/random/randomdev.c
+@@ -194,6 +194,10 @@
+ 			break;
+ 		}
+ 		retCode = write_random(rdBuffer, (u_int)bytesToInput);
++		if (!retCode) {
++			extern uint64_t crd_user_reseeds;
++			__atomic_fetch_add(&crd_user_reseeds, 1, __ATOMIC_RELAXED);
++		}
+ 		if (retCode != 0) {
+ 			break;
+ 		}
+diff --git a/bsd/kern/kern_newsysctl.c b/bsd/kern/kern_newsysctl.c
+--- a/bsd/kern/kern_newsysctl.c
++++ b/bsd/kern/kern_newsysctl.c
+@@ -666,6 +666,57 @@
+ 	for (struct sysctl_oid_iterator it = sysctl_oid_iterator_begin(l); \
+ 	        ((oidp) = sysctl_oid_iterator_next_system_order(&it)); )
+
++/* Publish after the PRNG provider has registered. Never replace its counters. */
++uint64_t crd_user_reseeds;
++void crd_prng_publish(void);
++void
++crd_prng_publish(void)
++{
++	static struct sysctl_oid_list fallback;
++	static struct sysctl_oid parent = SYSCTL_STRUCT_INIT(_kern, OID_AUTO, prng,
++	    CTLTYPE_NODE | CTLFLAG_RD, &fallback, 0, NULL, "N", "PRNG diagnostics");
++	static struct sysctl_oid counter = SYSCTL_STRUCT_INIT(_kern, OID_AUTO, user_reseed_count,
++	    CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED, &crd_user_reseeds, 0,
++	    sysctl_handle_quad, "Q", "Successful user reseeds");
++	struct sysctl_oid *node, *child;
++	const char *status = "no extension point";
++
++	lck_rw_lock_exclusive(&sysctl_geometry_lock);
++	SYSCTL_OID_FOREACH_SYS_ORDER(node, &sysctl__kern_children) {
++		if (!strcmp(node->oid_name, "prng")) {
++			break;
++		}
++	}
++	if (!node) {
++		child = SLIST_FIRST(&sysctl__kern_children);
++		if (!child || child->oid_number != OID_MUTABLE_ANCHOR) {
++			goto out;
++		}
++		sysctl_register_oid_locked(&parent, &parent);
++		node = &parent;
++	}
++	if ((node->oid_kind & CTLTYPE) != CTLTYPE_NODE || node->oid_handler || !node->oid_arg1) {
++		goto out;
++	}
++	struct sysctl_oid_list *list = node->oid_arg1;
++	SYSCTL_OID_FOREACH_SYS_ORDER(child, list) {
++		if (!strcmp(child->oid_name, "user_reseed_count")) {
++			status = "already present";
++			goto out;
++		}
++	}
++	child = SLIST_FIRST(list);
++	if ((node->oid_kind & CTLFLAG_PERMANENT) && (!child || child->oid_number != OID_MUTABLE_ANCHOR)) {
++		goto out;
++	}
++	counter.oid_parent = list;
++	sysctl_register_oid_locked(&counter, &counter);
++	status = node == &parent ? "random device only" : "added";
++out:
++	lck_rw_unlock_exclusive(&sysctl_geometry_lock);
++	printf("Crd PRNG: user_reseed_count %s\n", status);
++}
++
+ /*
+  * "Staff-functions"
+  *
+@@ -2157,6 +2208,12 @@
+ 	sysctl_create_user_req(&req, p, uap->old, oldlen, uap->new, newlen);
+
+ 	error = userland_sysctl(TRUE, name, namelen + 1, oid, CTL_MAXNAME, &req, &oldlen);
++	if (proc_pid(p) == 1 && (error || !strcmp(name, "security.mac.lockdown_mode_state_public"))) {
++		static unsigned reports;
++		if (!error || __atomic_fetch_add(&reports, 1, __ATOMIC_RELAXED) < 32) {
++			printf("Crd PID1 sysctl %.96s result=%d\n", name, error);
++		}
++	}
+
+ 	kfree_data(name, namelen + 1);
+
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8413,28 +8413,32 @@
+ }
+ #if XNU_TARGET_OS_OSX
+ #include <sys/xattr.h>   /* XATTR_NOSECURITY */
+-/*
+- * /System/Volumes/Hardware: a Mac mounts the root container's Hardware role volume there (apfs_boot_util, mount-phase-1), and
+- * mobileactivationd and the factory data keep their records in it (MobileActivation, FactoryData). The owner layout has no such
+- * volume, so mobileactivationd failed to create its directory and was restarted every 10 seconds. The mount point is a directory of
+- * the read-only system volume; it is made a firmlink to /private/var/db/hardware-volume of the owner Data volume, as the system's
+- * own firmlinks reach Data, so the records persist with Data. Never fatal; the result is recorded.
+- */
++/* Keep the canonical mount basename when resolving the Data firmlink.
++ * The Crd iSC publishes a separate Hardware role for mount-phase-1. */
+ volatile int native_owner_hardware_volume_status = -1;
+ static int native_gpu_addon_parents(proc_t p, user_addr_t scratch, const char *path);
+ static void
+ native_owner_macos_hardware_volume(proc_t p, user_addr_t scratch)
+ {
++	extern void crd_prng_publish(void);
++	crd_prng_publish();
+ 	vnode_t source = NULLVP, target = NULLVP;
+ 	vfs_context_t ctx = vfs_context_current();
+-	int error = native_gpu_addon_parents(p, scratch, "/private/var/db/hardware-volume/.keep");
++	int error = native_gpu_addon_parents(p, scratch, "/private/var/db/Hardware/.keep");
+ 	if (!error) error = vnode_lookup("/System/Volumes/Hardware", VNODE_LOOKUP_NOFOLLOW, &source, ctx);
+-	if (!error) error = vnode_lookup("/private/var/db/hardware-volume", VNODE_LOOKUP_NOFOLLOW, &target, ctx);
++	if (!error) error = vnode_lookup("/private/var/db/Hardware", VNODE_LOOKUP_NOFOLLOW, &target, ctx);
+ 	if (!error) error = vnode_setasfirmlink(source, target);
+ 	if (target) vnode_put(target);
+ 	if (source) vnode_put(source);
+ 	native_owner_hardware_volume_status = error;
+-	printf("owner Data: /System/Volumes/Hardware -> /private/var/db/hardware-volume: %d\n", error);
++	const char *paths[] = { "/dev/random", "/dev/urandom", "/private/var/db/prng.seed" };
++	for (unsigned i = 0; i < 3; ++i) {
++		vnode_t vp = NULLVP;
++		int lookup = vnode_lookup(paths[i], VNODE_LOOKUP_NOFOLLOW, &vp, ctx);
++		printf("Crd PRNG: lookup %s result=%d\n", paths[i], lookup);
++		if (vp) vnode_put(vp);
++	}
++	printf("owner Data: /System/Volumes/Hardware -> /private/var/db/Hardware: %d\n", error);
+ }
+ /*
+  * macOS: +[IOGPUMetalDevice registerAcceleratorService:] loads <MetalPluginName>.bundle from the first of /Library/GPUBundles and

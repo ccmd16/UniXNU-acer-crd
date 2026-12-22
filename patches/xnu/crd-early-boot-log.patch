@@ -1,0 +1,10 @@
+diff --git a/osfmk/console/serial_console.c b/osfmk/console/serial_console.c
+--- a/osfmk/console/serial_console.c
++++ b/osfmk/console/serial_console.c
+@@ -255,4 +255,6 @@
+ 	const uint32_t idx = get_cons_ops_index();
+ 
++	extern void crd_bootlog_putc(char);
++	crd_bootlog_putc(c);
+ 	poll = poll || in_debugger;
+ 

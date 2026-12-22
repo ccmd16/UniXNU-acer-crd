@@ -1,0 +1,2 @@
+arch:../../../patches/xnu/sheng-platform-power.patch
+hamoa-oryon-smp.patch

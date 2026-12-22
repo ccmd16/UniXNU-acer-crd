@@ -1,0 +1,69 @@
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -3098,6 +3098,19 @@
+ 	}
+
+ 	p->ttep = ml_static_vtop((vm_offset_t)p->tte);
++	/* Hardware uses the macOS 47-bit TTBR0 width. The software pmap still
++	 * owns one 39-bit subtree. Only L0[0] is valid, so higher addresses fault
++	 * instead of aliasing lower mappings. Keep the normal L1 pointer in tte. */
++	tt_entry_t *crd_l0 = pmap_tt1_allocate(p, PAGE_SIZE, 0);
++	if (crd_l0 == NULL) {
++		pmap_tt1_deallocate(p, p->tte, pmap_root_alloc_size(p), 0);
++		p->tte = NULL;
++		local_kr = KERN_RESOURCE_SHORTAGE;
++		goto tt1_alloc_fail;
++	}
++	memset(crd_l0, 0, PAGE_SIZE);
++	crd_l0[0] = (p->ttep & ARM_TTE_TABLE_MASK) | ARM_TTE_TYPE_TABLE | ARM_TTE_VALID;
++	p->ttep = ml_static_vtop((vm_offset_t)crd_l0);
+ 	PMAP_TRACE(4, PMAP_CODE(PMAP__TTE), VM_KERNEL_ADDRHIDE(p), VM_KERNEL_ADDRHIDE(p->min), VM_KERNEL_ADDRHIDE(p->max), p->ttep);
+
+ 	/* nullify the translation table */
+@@ -3384,6 +3397,10 @@
+
+
+ 	if (pmap->tte) {
++		tt_entry_t *crd_l0 = (tt_entry_t *)phystokv(pmap->ttep);
++		crd_l0[0] = ARM_TTE_TYPE_FAULT;
++		FLUSH_PTE();
++		pmap_tt1_deallocate(pmap, crd_l0, PAGE_SIZE, 0);
+ 		pmap_tt1_deallocate(pmap, pmap->tte, pmap_root_alloc_size(pmap), 0);
+ 		pmap->tte = (tt_entry_t *) NULL;
+ 		pmap->ttep = 0;
+@@ -7967,6 +7984,15 @@
+ #else
+ 	pmap_clear_user_ttb_internal();
+ #endif
++	/* Only after TTBR0 points at the invalid page. Leave TTBR1 and all
++	 * attributes unchanged. Never interpret a live L1 as a four-level root. */
++	uint64_t crd_tcr;
++	__asm__ volatile ("isb\n\tmrs %0, tcr_el1" : "=r"(crd_tcr) :: "memory");
++	if ((crd_tcr & 63ULL) == 25) {
++		crd_tcr = (crd_tcr & ~63ULL) | 17ULL;
++		__asm__ volatile ("dsb ish\n\tmsr tcr_el1, %0\n\tisb\n\ttlbi vmalle1\n\tdsb ish\n\tisb"
++		    :: "r"(crd_tcr) : "memory");
++	}
+ 	PMAP_TRACE(3, PMAP_CODE(PMAP__CLEAR_USER_TTB) | DBG_FUNC_END);
+ }
+
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -2168,6 +2168,15 @@
+
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
+
++	/* Only after TTBR0 points at the invalid page. Leave TTBR1 and all
++	 * attributes unchanged. Never interpret a live L1 as a four-level root. */
++	uint64_t crd_tcr;
++	__asm__ volatile ("isb\n\tmrs %0, tcr_el1" : "=r"(crd_tcr) :: "memory");
++	if ((crd_tcr & 63ULL) == 25) {
++		crd_tcr = (crd_tcr & ~63ULL) | 17ULL;
++		__asm__ volatile ("dsb ish\n\tmsr tcr_el1, %0\n\tisb\n\ttlbi vmalle1\n\tdsb ish\n\tisb"
++		    :: "r"(crd_tcr) : "memory");
++	}
+ 	flush_mmu_tlb();
+ 	kva_active = TRUE;
+ 	// global table pointers may need to be different due to physical aperture remapping

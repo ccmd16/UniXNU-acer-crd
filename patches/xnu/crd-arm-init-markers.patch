@@ -1,0 +1,126 @@
+Paint cold C and platform checkpoints before the bootstrap tables are replaced.
+
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -345,6 +345,8 @@
+  *		Function:		Runs on the boot CPU, once, on entry from iBoot.
+  */
+ 
++extern void crd_arm_init_mark(const boot_args *args, uint32_t color, unsigned int xoff);
++
+ __startup_func
+ void
+ arm_init(
+@@ -357,13 +359,17 @@
+ 	DTEntry chosen = NULL;
+ 	unsigned int dt_entry_size = 0;
+ 
++	crd_arm_init_mark(args, 0xFFFFA500, 300);
+ 	arm_slide_rebase_and_sign_image();
++	crd_arm_init_mark(args, 0xFFFFFFFF, 264);
+ 
+ 	arm_static_if_init(args);
++	crd_arm_init_mark(args, 0xFF9B6CFF, 228);
+ 
+ 	/* If kernel integrity is supported, use a constant copy of the boot args. */
+ 	const_boot_args = *args;
+ 	BootArgs = args = &const_boot_args;
++	crd_arm_init_mark(args, 0xFF9BE22F, 192);
+ 
+ #if APPLEVIRTUALPLATFORM
+ 	reset_vector_vaddr = (vm_offset_t) &LowResetVectorBase;
+@@ -376,7 +382,9 @@
+ 	BootCpuData.jop_key = ml_default_jop_pid();
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
++	crd_arm_init_mark(args, 0xFFFF69B4, 156);
+ 	PE_init_platform(FALSE, args); /* Get platform expert set up */
++	crd_arm_init_mark(args, 0xFFFFFF00, 48);
+ 	boot_progress_init();
+ 
+ #if __arm64__
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -889,6 +889,61 @@
+ 	/* Return to arm_init() */
+ 	ret
+
++
++// The bootstrap tables still map the kernel at both addresses. Run the
++// framebuffer write at the physical alias and return to the C caller at KVA.
++	.align 2
++	.globl EXT(crd_arm_init_mark)
++LEXT(crd_arm_init_mark)
++	ldr	x8, [x0, BA_VIRT_BASE]
++	ldr	x9, [x0, BA_PHYS_BASE]
++	sub	x8, x8, x9
++	sub	x0, x0, x8
++	adr	x9, Lcrd_arm_mark_physical
++	sub	x9, x9, x8
++	adr	x10, Lcrd_arm_mark_return
++	br	x9
++
++Lcrd_arm_mark_physical:
++	hint	#38
++	mrs	x16, SCTLR_EL1
++	bic	x17, x16, #1
++	dsb	sy
++	msr	SCTLR_EL1, x17
++	isb	sy
++
++	mov	w6, w1
++	mov	w12, w2
++	ldr	x1, [x0, #0x28]
++	cbz	x1, Lcrd_arm_mark_restore
++	ldr	x2, [x0, #0x38]
++	ldp	x3, x4, [x0, #0x40]
++	subs	x3, x3, x12
++	b.lo	Lcrd_arm_mark_restore
++	subs	x4, x4, #84
++	b.lo	Lcrd_arm_mark_restore
++	madd	x1, x4, x2, x1
++	add	x1, x1, x3, lsl #2
++	mov	x4, #24
++Lcrd_arm_mark_row:
++	mov	x3, #96
++Lcrd_arm_mark_pixel:
++	subs	x3, x3, #4
++	str	w6, [x1, x3]
++	b.ne	Lcrd_arm_mark_pixel
++	add	x1, x1, x2
++	subs	x4, x4, #1
++	b.ne	Lcrd_arm_mark_row
++
++Lcrd_arm_mark_restore:
++	dsb	sy
++	msr	SCTLR_EL1, x16
++	isb	sy
++	br	x10
++Lcrd_arm_mark_return:
++	hint	#38
++	ret
++
+ //#include	"globals_asm.h"
+
+ /* vim: set ts=4: */
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -432,6 +432,8 @@
+ 	SecureDTInit(PE_state.deviceTreeHead, PE_state.deviceTreeSize);
+ }
+ 
++extern void crd_arm_init_mark(const boot_args *args, uint32_t color, unsigned int xoff);
++
+ void
+ PE_init_platform(boolean_t vm_initialized, void *args)
+ {
+@@ -466,7 +468,9 @@
+ 		 * can be used..
+ 		 */
+ 		SecureDTInit(PE_state.deviceTreeHead, PE_state.deviceTreeSize);
++		crd_arm_init_mark(boot_args_ptr, 0xFF17C6AE, 120);
+ 		pe_identify_machine(boot_args_ptr);
++		crd_arm_init_mark(boot_args_ptr, 0xFF3984FF, 84);
+ 	} else {
+ 		pe_arm_init_interrupts(args);
+ 	}

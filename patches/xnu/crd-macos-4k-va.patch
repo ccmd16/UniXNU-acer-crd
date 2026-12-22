@@ -1,0 +1,61 @@
+Use full native L1 tables for both TTBRs on Crd. XNU 12377 derives
+the 4K pmap size and the hardware walk from T0SZ_BOOT, not T0SZ_USER.
+The old 256 GiB pmap did not cover macOS allocations above the GPU carveout.
+Keep the kernel window, page-zero, GPU and commpage reservations unchanged.
+
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -18,7 +18,7 @@
+ #define __ARM_VFP__               4
+ #define __ARM_COHERENT_CACHE__    1
+ #define __ARM_DEBUG__             7
+-#define __ARM64_PMAP_SUBPAGE_L1__ 1
++/* Full 4 KiB L1: 512 entries, 39 VA bits on the native Crd target. */
+
+ /* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
+ #if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN
+--- a/osfmk/mach/arm/vm_param.h
++++ b/osfmk/mach/arm/vm_param.h
+@@ -148,14 +148,10 @@
+ #undef MACH_VM_MAX_ADDRESS_RAW
+ #define MACH_VM_MAX_ADDRESS_RAW 0x00007FFFFE000000ULL
+ #endif /* defined(XNU_PLATFORM_iPhoneOS) && EXTENDED_USER_VA_SUPPORT */
+-#if defined(XNU_PLATFORM_iPhoneOS) && XNU_TARGET_OS_OSX && !EXTENDED_USER_VA_SUPPORT
+-/*
+- * macOS userspace gets the macOS user address space: xzone malloc maps its range groups (24 GiB, VM_FLAGS_FIXED) at
+- * 455 to 512 GiB, above the GPU carveout. The user pmaps use a 47-bit TTBR0 range (T0SZ_USER, osfmk/arm64/proc_reg.h);
+- * the commpage nesting region and the GPU carveout stay reserved in every map (vm_reserved_regions).
+- */
++#if XNU_TARGET_OS_OSX
++/* Match the exclusive VM limit to the native three-level 4K translation. */
+ #undef MACH_VM_MAX_ADDRESS_RAW
+-#define MACH_VM_MAX_ADDRESS_RAW 0x00007FFFFE000000ULL
++#define MACH_VM_MAX_ADDRESS_RAW 0x0000008000000000ULL
+ #endif
+ /* threshold for allocations to be placed in the large file range */
+ #define VM_LARGE_FILE_THRESHOLD (1ULL << 30)
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -115,6 +115,11 @@
+
+ #define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
+ #define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
++
++_Static_assert(ARM_PGSHIFT == 12 && T0SZ_BOOT == 25 && T1SZ_BOOT == 25,
++    "Crd expects full 4K L1 tables for both TTBRs");
++_Static_assert(MACH_VM_MAX_ADDRESS == (1ULL << (64 - T0SZ_BOOT)),
++    "Crd userspace limit must match TTBR0");
+
+ #ifndef __ARM64_PMAP_SUBPAGE_L1__
+ _Static_assert(ARM_PGBYTES == PMAP_ROOT_ALLOC_SIZE, "Unexpected L1 Size");
+@@ -6223,7 +6228,9 @@
+ 	}
+
+ 	if (__improbable((v < pmap->min) || (v >= pmap->max) || (v < pt_attr_pagezero_size(pt_attr)))) {
+-		panic("%s: attempt to map illegal VA 0x%llx in pmap %p", __func__, (unsigned long long)v, pmap);
++		panic("%s: attempt to map illegal VA 0x%llx in pmap %p min=0x%llx max=0x%llx kernel=%d",
++		    __func__, (unsigned long long)v, pmap, (unsigned long long)pmap->min,
++		    (unsigned long long)pmap->max, pmap == kernel_pmap);
+ 	}
+
+ 	/* Only check kernel_pmap here as CPUWINDOWS only exists in kernel address space. */

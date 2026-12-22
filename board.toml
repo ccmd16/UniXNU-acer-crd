@@ -1,0 +1,109 @@
+schema_version = 2
+
+[board]
+name = "acer-crd"
+soc = "X1E-78-100"
+soc_source = "sm8750"
+os_profile = "macos-27.3-26C5035r"
+description = "Acer Qualcomm CRD (Snapdragon X Elite X1E-78-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI"
+kit = "acer-crd"
+example = false
+
+[components]
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "ShengUfs",
+  "RamBlock",
+  "XnuPrelink",
+  "DarwinBoot",
+]
+
+[kernel]
+defconfig = "acer_crd_macos_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8750.config", "os:configs/macos.config"]
+patch_series = ["arch:patches/xnu/series", "device:patches/xnu/hamoa-series", "os:patches/xnu/series", "device:patches/xnu/series"]
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "build-libpthread-kernel.py",
+  "build-crd-stage1-stubs.py",
+  "build-crd-usb-storage.py",
+]
+
+[kernel.embedded_components]
+ShengUfs = "build-crd-usb-storage.py"
+RamBlock = "build-crd-usb-storage.py"
+
+[device_tree]
+source = "device:dts/acer_crd.dts"
+include_dirs = ["device:dts"]
+
+[adt.chosen.u32]
+# X1E has no Apple CTRR. XNU requires the explicit 32-bit capability at TUNABLES.
+kernel-ctrr-to-be-enabled = 0
+
+# Facts only. No panel programming, bus matching or DMA policy in this node.
+[adt.chosen.crd-info.string]
+panel = "BOE0A92"
+display-path = "firmware-gop"
+i2c-policy = "inventory-only"
+smmu-policy = "firmware"
+[adt.chosen.crd-info.u32]
+installed-mib = 16384
+apps-smmu-base = 0x15000000
+i2c1-base = 0xb80000
+urs0-base = 0x0a600000
+urs1-base = 0x0a800000
+urs2-base = 0x0a000000
+
+[adt.defaults.u32]
+sleep-disabled = 1
+
+[payload]
+volume = "ACERCRD"
+size_mib = 512
+dram_size = "0x400000000"
+loader = "payload"
+title = "UniXNU macOS 27.3 (Acer CRD)"
+kernel_args = [
+  "-v",
+  "serial=0",
+  "vc-text=1",
+  "debug=0x14e",
+  "acm_fastsim=1",
+  "smp=1",
+  "armcpu-self-ipi=1",
+  # Keep the cold-boot mapping within the native 4 KiB bootstrap table budget.
+  "window-auto=0",
+  # Native 4 KiB lockdown must keep the early mappings' contiguous hint consistent.
+  "use_contiguous_hint=0",
+  "native-ufs-diagnostics=1",
+]
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"macos-27.3-26C5035r" = "acer_crd_macos_defconfig"
+
+[payload.adt]
+chip_id = "6050"
+unique_chip_id = "required"
+packed_data_ramdisk = true
+# Bootstrap ownership budget, subject to EFI exclusions.
+owned_memory_size = "0x180000000"
+owned_memory_excluded_ranges = 64
+owned_memory_outside_ranges = 64
+loader_inputs = true
+
+[payload.runtime]
+target = "macos27"
+build = "26C5035r"
+data_seed_tool = "scripts/make-macos-data-seed.py"
+data_gib = 64
+skip_setup = false
+boot_shims = false
+gpu_addon = false

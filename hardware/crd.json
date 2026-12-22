@@ -1,0 +1,193 @@
+{
+  "arm_boot_arch": 1,
+  "debug_uart": {
+    "base": 8994816,
+    "gsiv": 845,
+    "hid": "QCOM0C16",
+    "length": 16384,
+    "spcr_gsiv": 386
+  },
+  "gic": {
+    "gicd": 385875968,
+    "gicr": [
+      386400256,
+      386662400,
+      386924544,
+      387186688,
+      387448832,
+      387710976,
+      387973120,
+      388235264,
+      388497408,
+      388759552,
+      389021696,
+      389283840
+    ],
+    "its": 386138112,
+    "mpidr": [
+      0,
+      256,
+      512,
+      768,
+      65536,
+      65792,
+      66048,
+      66304,
+      131072,
+      131328,
+      131584,
+      131840
+    ],
+    "version": 4
+  },
+  "input": {
+    "ECKB": {
+      "address": 58,
+      "gio0_raw": 384,
+      "hid": "QTEC0001",
+      "hz": 400000,
+      "linux_address": 58,
+      "linux_tlmm": 67,
+      "windows_irq": 32796
+    },
+    "I2C1": {
+      "base": 12058624,
+      "gsiv": 405,
+      "hid": "QCOM0C10",
+      "length": 16384
+    },
+    "TCPD": {
+      "address": 44,
+      "gio0_raw": 896,
+      "hid": "QTEC0002",
+      "hz": 400000,
+      "linux_address": 21,
+      "linux_tlmm": 3,
+      "windows_irq": 32797
+    }
+  },
+  "linux_v6.18_sha256": {
+    "x1-crd.dtsi": "9ab3341c7712fef4295bdccdb6b70bc6957cb25936c32dd6d97c0335134fc691",
+    "x1e80100-crd.dts": "c260a8644453ea397014abe3d8d9a698cd5f9a56c52236ec47c3c6c582a732bb",
+    "x1e80100.dtsi": "95ab9c719bffac58a8708b3362601ac0f1040c252e8179ef3ad140cabca594b5"
+  },
+  "memory": {
+    "base": 2147483648,
+    "end_exclusive": 19327352832,
+    "installed_bytes": 17179869184,
+    "windows_visible_bytes": 16488628224
+  },
+  "panel": {
+    "declared_bytes": 256,
+    "id": "BOE0A92",
+    "linux_compatible": "samsung,atna45af01",
+    "timings": [
+      {
+        "clock_khz": 538560,
+        "height": 1600,
+        "htotal": 2720,
+        "refresh_hz": 120.0,
+        "vtotal": 1650,
+        "width": 2560
+      },
+      {
+        "clock_khz": 403920,
+        "height": 1600,
+        "htotal": 2720,
+        "refresh_hz": 90.0,
+        "vtotal": 1650,
+        "width": 2560
+      }
+    ],
+    "zero_padding": 128
+  },
+  "smmu": {
+    "adreno_smmu": {
+      "base": 64618496,
+      "linux_size": 262144,
+      "matched_irqs": 26
+    },
+    "apps_smmu": {
+      "base": 352321536,
+      "linux_size": 1048576,
+      "matched_irqs": 97
+    },
+    "pcie_smmu": {
+      "base": 356515840,
+      "linux_size": 524288,
+      "matched_irqs": 3
+    }
+  },
+  "timer": {
+    "flags": [
+      4,
+      4,
+      4,
+      4
+    ],
+    "gsiv": [
+      29,
+      30,
+      27,
+      26
+    ],
+    "linux_polarity": [
+      "LEVEL_LOW",
+      "LEVEL_LOW",
+      "LEVEL_LOW",
+      "LEVEL_LOW"
+    ]
+  },
+  "usb": {
+    "URS0": {
+      "base": 174063616,
+      "dma_match": true,
+      "gsiv": 387,
+      "hid": "QCOM0C8B",
+      "iort_sid": 5152,
+      "length": 1048575,
+      "linux": "usb_1_ss0_dwc3",
+      "linux_sid": 5152
+    },
+    "URS1": {
+      "base": 176160768,
+      "dma_match": true,
+      "gsiv": 389,
+      "hid": "QCOM0C8C",
+      "iort_sid": 5216,
+      "length": 1048575,
+      "linux": "usb_1_ss1_dwc3",
+      "linux_sid": 5216
+    },
+    "URS2": {
+      "base": 167772160,
+      "dma_match": true,
+      "gsiv": 385,
+      "hid": "QCOM0D07",
+      "iort_sid": 5280,
+      "length": 1048575,
+      "linux": "usb_1_ss2_dwc3",
+      "linux_sid": 5280
+    },
+    "USB3": {
+      "base": 171966464,
+      "dma_match": false,
+      "gsiv": 339,
+      "hid": "QCOM0D08",
+      "iort_sid": 5344,
+      "length": 1048575,
+      "linux": "usb_mp_dwc3",
+      "linux_sid": 5120
+    },
+    "USB4": {
+      "base": 169869312,
+      "dma_match": false,
+      "gsiv": 272,
+      "hid": "QCOM0D09",
+      "iort_sid": null,
+      "length": 1048575,
+      "linux": "usb_2_dwc3",
+      "linux_sid": 5344
+    }
+  }
+}
