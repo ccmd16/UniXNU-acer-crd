@@ -1,0 +1,121 @@
+name: Verify and package Acer CRD for the owner
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful stage1-kernel.yml run ID on main
+        required: true
+        type: string
+      publish:
+        description: Publish a new downloadable test release after verification
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      source: ${{ steps.input.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check source and download exact build
+        id: input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUN -cnotmatch '^[0-9]+$') { throw 'Invalid build run' }
+          $build = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $build.path -ne '.github/workflows/stage1-kernel.yml' -or
+              $build.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or
+              $build.head_branch -ne 'main' -or $build.conclusion -ne 'success' -or
+              $build.head_sha -cnotmatch '^[a-f0-9]{40}$') { throw 'Expected a successful local main build' }
+          git merge-base --is-ancestor $build.head_sha HEAD
+          if ($LASTEXITCODE) { throw 'Build is outside main history' }
+          $files = git diff --name-only $build.head_sha HEAD
+          if ($LASTEXITCODE) { throw 'Unable to compare the build tree' }
+          foreach ($name in $files) {
+            if ($name -cnotmatch '^(docs/|tests/|README\.md$|porting\.toml$|\.github/workflows/owner\.yml$|tools/(Prepare-CrdUsb\.ps1|Read-CrdLog\.ps1|verify-esp\.py)$)') {
+              throw "Runtime changed after the selected build: $name"
+            }
+          }
+          "source=$($build.head_sha)" >> $env:GITHUB_OUTPUT
+          gh run download $env:RUN --name acer-crd-usb-root-esp --dir input
+          if ($LASTEXITCODE) { throw 'Cannot download input' }
+          $hash = (Get-FileHash input/acer-crd-usb-root-esp.zip).Hash.ToLowerInvariant()
+          if ((Get-Content input/SHA256SUMS -Raw).Trim() -cne "$hash  acer-crd-usb-root-esp.zip") {
+            throw 'Wrong ESP zip digest'
+          }
+      - name: Test creation and refusal paths with simulated devices
+        shell: powershell
+        run: .\tests\test-owner-prep.ps1
+      - name: Build plain ZIP and verify all contents with both readers
+        env:
+          SOURCE: ${{ steps.input.outputs.source }}
+          PYTHONUTF8: '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\test-owner-prep.ps1
+          python tools/verify-esp.py input/acer-crd-usb-root-esp.zip --source $env:SOURCE --owner Acer-CRD-Stage1.zip
+          if ($LASTEXITCODE) { throw 'Bundle verification failed' }
+          Expand-Archive -LiteralPath Acer-CRD-Stage1.zip -DestinationPath check
+          . .\tools\Prepare-CrdUsb.ps1
+          $package = Read-CrdBundle (Resolve-Path check).Path
+          if ($package.Commit -cne $env:SOURCE) { throw 'Wrong kernel source commit' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acer-crd-owner
+          path: |
+            Acer-CRD-Stage1.zip
+            Acer-CRD-Stage1.zip.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: package
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: acer-crd-owner
+      - name: Publish the verified owner kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+          SHA: ${{ needs.package.outputs.source }}
+        run: |
+          set -euo pipefail
+          sha256sum -c Acer-CRD-Stage1.zip.sha256
+          cat > notes.md <<EOF
+          **Acer / Qualcomm CRD · X1E-78-100 · 16 GiB**。下载 Acer-CRD-Stage1.zip 和 .sha256，解压后先看 START-HERE.md。普通 ZIP，无需私钥。仅适用于专用空白外置 USB，禁止使用内置盘、Windows 所在盘或 thinkplus。
+
+          首轮可用 FAT32 做 GOP 和 EFI 日志验证。完整 USB 根盘与 XNU 快照另需匹配的 root-windows.img 和介质绑定。包内不含完整系统盘。
+
+          [内核和 EFI 构建](https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN) · [源码](https://github.com/$GITHUB_REPOSITORY/commit/$SHA) · [打包核验](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          Hardware: NOT RUN
+          EOF
+          gh release create "stage1-$GITHUB_RUN_NUMBER" Acer-CRD-Stage1.zip Acer-CRD-Stage1.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Acer CRD · Stage 1 · GOP + USB diagnostics #$GITHUB_RUN_NUMBER" --notes-file notes.md
